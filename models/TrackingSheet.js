@@ -57,4 +57,11 @@ const TrackingSheetSchema = new mongoose.Schema({
 // Ensure unique document per date + shiftType
 TrackingSheetSchema.index({ date: 1, shiftType: 1 }, { unique: true });
 
-module.exports = mongoose.model('TrackingSheet', TrackingSheetSchema);
+const TrackingSheet = mongoose.model('TrackingSheet', TrackingSheetSchema);
+const TlhTrackingSheet = mongoose.model('TlhTrackingSheet', TrackingSheetSchema, 'tlhtrackingsheets');
+
+TrackingSheet.getModelForBoard = function (boardType) {
+  return String(boardType || '').toUpperCase() === 'TLH' ? TlhTrackingSheet : TrackingSheet;
+};
+
+module.exports = TrackingSheet;

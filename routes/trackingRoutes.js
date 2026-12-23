@@ -78,7 +78,8 @@ router.get('/tracking', async (req, res) => {
       return res.status(400).json({ error: 'Invalid shiftType. Must be DAY or NIGHT' });
     }
 
-    let record = await TrackingSheet.findOne({ date, shiftType: normalizedShift });
+    const SheetModel = TrackingSheet.getModelForBoard(req.query.boardType);
+    let record = await SheetModel.findOne({ date, shiftType: normalizedShift });
 
     if (!record) {
       return res.json({
@@ -226,7 +227,8 @@ router.post('/tracking', async (req, res) => {
       };
     });
 
-    const updated = await TrackingSheet.findOneAndUpdate(
+    const SheetModel = TrackingSheet.getModelForBoard(req.body.boardType);
+    const updated = await SheetModel.findOneAndUpdate(
       { date, shiftType: normalizedShift },
       {
         $set: {
@@ -261,10 +263,11 @@ router.post('/issue/entry', async (req, res) => {
 
     const formattedName = formatMrName(name);
     const normalizedShift = shiftType.toUpperCase();
+    const SheetModel = TrackingSheet.getModelForBoard(req.body.boardType);
 
-    let sheet = await TrackingSheet.findOne({ date, shiftType: normalizedShift });
+    let sheet = await SheetModel.findOne({ date, shiftType: normalizedShift });
     if (!sheet) {
-      sheet = new TrackingSheet({
+      sheet = new SheetModel({
         date,
         shiftType: normalizedShift,
         shiftCrew: 'A',
@@ -371,7 +374,8 @@ router.delete('/issue', async (req, res) => {
       return res.status(400).json({ error: 'Date, shiftType, hourKey, and lineIdx are required' });
     }
 
-    const sheet = await TrackingSheet.findOne({ date, shiftType: shiftType.toUpperCase() });
+    const SheetModel = TrackingSheet.getModelForBoard(req.body.boardType);
+    const sheet = await SheetModel.findOne({ date, shiftType: shiftType.toUpperCase() });
     if (!sheet) {
       return res.status(404).json({ error: 'Sheet not found' });
     }
@@ -426,7 +430,8 @@ router.patch('/issue/update-problem', async (req, res) => {
     }
 
     const formattedName = formatMrName(name);
-    const sheet = await TrackingSheet.findOne({ date, shiftType: shiftType.toUpperCase() });
+    const SheetModel = TrackingSheet.getModelForBoard(req.body.boardType);
+    const sheet = await SheetModel.findOne({ date, shiftType: shiftType.toUpperCase() });
     if (!sheet) {
       return res.status(404).json({ error: 'Sheet not found' });
     }
@@ -471,7 +476,8 @@ router.patch('/issue/update-action', async (req, res) => {
     }
 
     const formattedName = formatMrName(name);
-    const sheet = await TrackingSheet.findOne({ date, shiftType: shiftType.toUpperCase() });
+    const SheetModel = TrackingSheet.getModelForBoard(req.body.boardType);
+    const sheet = await SheetModel.findOne({ date, shiftType: shiftType.toUpperCase() });
     if (!sheet) {
       return res.status(404).json({ error: 'Sheet not found' });
     }
@@ -507,7 +513,8 @@ router.patch('/issue/update-action', async (req, res) => {
 // GET /api/missing-actions - Get list of issues missing containment actions across saved sheets
 router.get('/missing-actions', async (req, res) => {
   try {
-    const sheets = await TrackingSheet.find({}, 'date shiftType shiftCrew hours')
+    const SheetModel = TrackingSheet.getModelForBoard(req.query.boardType);
+    const sheets = await SheetModel.find({}, 'date shiftType shiftCrew hours')
       .sort({ date: -1 });
 
     const missingList = [];
@@ -546,7 +553,8 @@ router.get('/missing-actions', async (req, res) => {
 // GET /api/taken-actions - Get list of completed / taken containment actions across saved sheets
 router.get('/taken-actions', async (req, res) => {
   try {
-    const sheets = await TrackingSheet.find({}, 'date shiftType shiftCrew hours')
+    const SheetModel = TrackingSheet.getModelForBoard(req.query.boardType);
+    const sheets = await SheetModel.find({}, 'date shiftType shiftCrew hours')
       .sort({ date: -1 });
 
     const takenList = [];
@@ -590,7 +598,8 @@ router.patch('/containment-action', async (req, res) => {
     if (!date || !shiftType || !hourKey || lineIdx === undefined) {
       return res.status(400).json({ error: 'Missing required fields' });
     }
-    const sheet = await TrackingSheet.findOne({ date, shiftType: shiftType.toUpperCase() });
+    const SheetModel = TrackingSheet.getModelForBoard(req.body.boardType);
+    const sheet = await SheetModel.findOne({ date, shiftType: shiftType.toUpperCase() });
     if (!sheet) {
       return res.status(404).json({ error: 'Sheet not found' });
     }
@@ -615,7 +624,8 @@ router.patch('/containment-action', async (req, res) => {
 // GET /api/history - Get list of saved dates & summary stats
 router.get('/history', async (req, res) => {
   try {
-    const sheets = await TrackingSheet.find({}, 'date shiftType shiftCrew updatedAt lastSavedAt hours')
+    const SheetModel = TrackingSheet.getModelForBoard(req.query.boardType);
+    const sheets = await SheetModel.find({}, 'date shiftType shiftCrew updatedAt lastSavedAt hours')
       .sort({ date: -1, shiftType: 1 })
       .limit(60);
 
@@ -651,7 +661,8 @@ router.delete('/tracking', async (req, res) => {
     if (!date || !shiftType) {
       return res.status(400).json({ error: 'Date and shiftType required' });
     }
-    await TrackingSheet.deleteOne({ date, shiftType: shiftType.toUpperCase() });
+    const SheetModel = TrackingSheet.getModelForBoard(req.query.boardType);
+    await SheetModel.deleteOne({ date, shiftType: shiftType.toUpperCase() });
     res.json({ success: true, message: 'Cleared successfully' });
   } catch (err) {
     res.status(500).json({ error: err.message });

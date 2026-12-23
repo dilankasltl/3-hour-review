@@ -61,6 +61,7 @@ function formatMrName(name) {
 
 // Application State
 const state = {
+  boardType: sessionStorage.getItem('activeBoardType') === 'TLH' ? 'TLH' : 'MAIN',
   date: getTodayDateString(),
   shiftType: detectShiftFromTime(),
   shiftCrew: 'A',
@@ -74,12 +75,68 @@ const state = {
 // Initialize Application
 document.addEventListener('DOMContentLoaded', () => {
   initClock();
+  initBoardTabs();
   initDateAndShiftSelectors();
   initEventListeners();
   loadTrackingSheet();
   fetchMissingActionsFromDB();
   fetchTakenActionsFromDB();
 });
+
+// Initialize Top Board Tabs (3 HRS. TRACKING vs TLH 3 Hour Tracking)
+function initBoardTabs() {
+  const tabMain = document.getElementById('tabBoardMain');
+  const tabTlh = document.getElementById('tabBoardTlh');
+  const brandTitleText = document.getElementById('brandTitleText');
+
+  function updateBoardTabUI() {
+    const isTlh = state.boardType === 'TLH';
+    if (tabMain) {
+      tabMain.classList.toggle('active', !isTlh);
+      tabMain.setAttribute('aria-selected', String(!isTlh));
+    }
+    if (tabTlh) {
+      tabTlh.classList.toggle('active', isTlh);
+      tabTlh.setAttribute('aria-selected', String(isTlh));
+    }
+    if (brandTitleText) {
+      brandTitleText.textContent = isTlh ? 'TLH 3 HOUR TRACKING' : '3 HRS. TRACKING';
+    }
+    document.title = isTlh
+      ? 'TLH 3 Hour Tracking - Production Review'
+      : '3 HRS. TRACKING - Production Review';
+  }
+
+  async function switchBoard(newBoardType) {
+    if (state.boardType === newBoardType) return;
+
+    if (state.saveTimeout) {
+      clearTimeout(state.saveTimeout);
+      state.saveTimeout = null;
+    }
+    if (state.hasUnsavedChanges) {
+      await saveTrackingSheet(false);
+    }
+
+    state.boardType = newBoardType;
+    sessionStorage.setItem('activeBoardType', state.boardType);
+    dbMissingActionsCache = [];
+    dbTakenActionsCache = [];
+    updateBoardTabUI();
+    updateMissingActionsBadge();
+    updateTakenActionsBadge();
+    await loadTrackingSheet();
+  }
+
+  updateBoardTabUI();
+
+  if (tabMain) {
+    tabMain.addEventListener('click', () => switchBoard('MAIN'));
+  }
+  if (tabTlh) {
+    tabTlh.addEventListener('click', () => switchBoard('TLH'));
+  }
+}
 
 // Format today's date as YYYY-MM-DD in local time
 function getTodayDateString() {
@@ -359,7 +416,7 @@ function createDefaultHours(shiftType) {
 async function loadTrackingSheet() {
   setSaveStatus('saving', 'Loading...');
   try {
-    const res = await fetch(`/api/tracking?date=${state.date}&shiftType=${state.shiftType}`);
+    const res = await fetch(`/api/tracking?date=${state.date}&shiftType=${state.shiftType}&boardType=${state.boardType}`);
     const json = await res.json();
 
     if (json && json.data) {
@@ -414,7 +471,7 @@ async function loadTrackingSheet() {
 // Clear current sheet from MongoDB & UI
 async function clearCurrentSheet() {
   try {
-    await fetch(`/api/tracking?date=${state.date}&shiftType=${state.shiftType}`, { method: 'DELETE' });
+    await fetch(`/api/tracking?date=${state.date}&shiftType=${state.shiftType}&boardType=${state.boardType}`, { method: 'DELETE' });
     state.hours = createDefaultHours(state.shiftType);
     renderTable();
     updateKPISummaries();
@@ -818,6 +875,7 @@ function renderTable() {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          boardType: state.boardType,
           date: state.date,
           shiftType: state.shiftType,
           hourKey: hourKey,
@@ -1037,6 +1095,7 @@ async function saveTrackingSheet(isManual = false) {
 
   try {
     const payload = {
+      boardType: state.boardType,
       date: state.date,
       shiftType: state.shiftType,
       shiftCrew: state.shiftCrew,
@@ -1113,7 +1172,7 @@ function exportToExcel() {
   const rows = [];
 
   // Title & Metadata
-  rows.push(['3 HRS. TRACKING REVIEW']);
+  rows.push([state.boardType === 'TLH' ? 'TLH 3 HOUR TRACKING REVIEW' : '3 HRS. TRACKING REVIEW']);
   rows.push(['Date:', state.date, 'Shift:', `${state.shiftType} SHIFT`, 'Crew:', `Shift ${state.shiftCrew}`]);
   rows.push([]);
 
@@ -1213,7 +1272,8 @@ function exportToExcel() {
   ];
 
   XLSX.utils.book_append_sheet(wb, ws, `${state.date}_${state.shiftType}`);
-  XLSX.writeFile(wb, `3_Hour_Tracking_${state.date}_${state.shiftType}_Shift_${state.shiftCrew}.xlsx`);
+  const filePrefix = state.boardType === 'TLH' ? 'TLH_3_Hour_Tracking' : '3_Hour_Tracking';
+  XLSX.writeFile(wb, `${filePrefix}_${state.date}_${state.shiftType}_Shift_${state.shiftCrew}.xlsx`);
 }
 
 // History & Past Records Modal
@@ -1224,7 +1284,7 @@ async function openHistoryModal() {
   listEl.innerHTML = '<p style="text-align: center; color: #94a3b8; padding: 20px;">Fetching past shift history from MongoDB...</p>';
 
   try {
-    const res = await fetch('/api/history');
+    const res = await fetch(`/api/history?boardType=${state.boardType}`);
     const json = await res.json();
 
     if (json.success && json.history && json.history.length > 0) {
@@ -1352,7 +1412,7 @@ function updateMissingActionsBadge() {
 // Fetch total missing actions across all dates from MongoDB
 async function fetchMissingActionsFromDB() {
   try {
-    const res = await fetch('/api/missing-actions');
+    const res = await fetch(`/api/missing-actions?boardType=${state.boardType}`);
     const json = await res.json();
     if (json.success && Array.isArray(json.missing)) {
       dbMissingActionsCache = json.missing;
@@ -1465,6 +1525,7 @@ function renderAllSheetsMissingActions() {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
+              boardType: state.boardType,
               date: item.date,
               shiftType: item.shiftType,
               hourKey: item.hourKey,
@@ -1608,7 +1669,7 @@ let dbTakenActionsCache = [];
 // Fetch taken actions from MongoDB
 async function fetchTakenActionsFromDB() {
   try {
-    const res = await fetch('/api/taken-actions');
+    const res = await fetch(`/api/taken-actions?boardType=${state.boardType}`);
     const json = await res.json();
     if (json.success && Array.isArray(json.taken)) {
       dbTakenActionsCache = json.taken;
@@ -1681,7 +1742,7 @@ function openEnterDataModal(preselectedHourKey = null, lineIdxToEdit = null) {
 
   if (isEdit) {
     if (editLineInput) editLineInput.value = String(lineIdxToEdit);
-    if (modalTitle) modalTitle.textContent = '✏️ Edit Production Problem / Issue';
+    if (modalTitle) modalTitle.textContent = state.boardType === 'TLH' ? '✏️ Edit TLH Production Problem / Issue' : '✏️ Edit Production Problem / Issue';
     if (btnSubmit) btnSubmit.textContent = '💾 Update Entry';
 
     const hourData = (state.hours || []).find(h => h.hourKey === preselectedHourKey);
@@ -1698,7 +1759,7 @@ function openEnterDataModal(preselectedHourKey = null, lineIdxToEdit = null) {
     if (formPcNumber) formPcNumber.value = issue.pcNumber || '';
   } else {
     if (editLineInput) editLineInput.value = '';
-    if (modalTitle) modalTitle.textContent = '✍️ Enter Production Problem / Action';
+    if (modalTitle) modalTitle.textContent = state.boardType === 'TLH' ? '✍️ Enter TLH Problem / Action' : '✍️ Enter Production Problem / Action';
     if (btnSubmit) btnSubmit.textContent = '💾 Submit Entry';
 
     if (nameInput) {
@@ -1757,6 +1818,7 @@ async function handleEnterDataSubmit(e) {
   const lineIdx = isEdit ? Number(editLineInput.value) : null;
 
   const payload = {
+    boardType: state.boardType,
     date: dateInput ? dateInput.value : state.date,
     shiftType: shiftType,
     hourKey: hourSelect ? hourSelect.value : '',
@@ -1964,6 +2026,7 @@ async function handleInlineActionSubmit(e) {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
+        boardType: state.boardType,
         date: state.date,
         shiftType: state.shiftType,
         hourKey: hourKey,
@@ -2006,7 +2069,7 @@ async function openTakenActionsModal() {
   listEl.innerHTML = '<p style="text-align: center; color: #94a3b8; padding: 30px;">Loading completed containment actions from MongoDB...</p>';
 
   try {
-    const res = await fetch('/api/taken-actions');
+    const res = await fetch(`/api/taken-actions?boardType=${state.boardType}`);
     const json = await res.json();
 
     if (!json.success || !json.taken || json.taken.length === 0) {

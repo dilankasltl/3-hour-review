@@ -18,9 +18,17 @@
       <div class="header-top">
         <div class="brand-section">
           <h1 class="brand-title">
-            <span>3 HRS. TRACKING</span>
+            <span id="brandTitleText">3 HRS. TRACKING</span>
             <span class="badge-tag" id="currentShiftBadge">DAY SHIFT</span>
           </h1>
+          <div class="board-tabs" role="tablist" aria-label="Tracking Boards">
+            <button type="button" class="board-tab-btn active" id="tabBoardMain" data-board="MAIN" role="tab" aria-selected="true">
+              ⏱️ 3 HRS. TRACKING
+            </button>
+            <button type="button" class="board-tab-btn" id="tabBoardTlh" data-board="TLH" role="tab" aria-selected="false">
+              🏭 TLH 3 Hour Tracking
+            </button>
+          </div>
         </div>
 
         <div class="header-clock-section">
